@@ -5,12 +5,11 @@ From src:
   python3 build.py ../MabiProCooking.exe
   gcc -O2 -Wall test_model.c -o /tmp/mabipro-model && /tmp/mabipro-model
   gcc -O2 -Wall -Wno-unused-function test_recipes.c -o /tmp/mabipro-recipes && /tmp/mabipro-recipes
-  gcc -O2 -Wall -Wno-unused-function test_pe.c -o /tmp/mabipro-pe && /tmp/mabipro-pe ../MabiProCooking.exe
+  gcc -O2 -Wall -Wno-unused-function -fshort-wchar test_pe.c -o /tmp/mabipro-pe
+  /tmp/mabipro-pe ../MabiProCooking.exe
+  TEST_UPDATE_OFFER=no /tmp/mabipro-pe ../MabiProCooking.exe
+  TEST_UPDATE_OFFER=yes /tmp/mabipro-pe ../MabiProCooking.exe
+  gcc -O2 -Wall -Wno-unused-function -Wno-unused-variable -DAPP_VERSION='"1.0"' -fshort-wchar -ffunction-sections -fdata-sections -Wl,--gc-sections test_updater.c -o /tmp/mabipro-updater
+  /tmp/mabipro-updater ../MabiProCooking.exe "$(sha256sum ../MabiProCooking.exe | cut -d' ' -f1)"
 
-build.py regenerates recipes_data.h from ../data/recipes.json (validates IDs,
-percentages, stops and default eligibility), compiles the freestanding C with
-GCC Microsoft x64 ABI, converts ELF relocations to AMD64 COFF, and links PE32+
-GUI with Win32 DLL imports, ASLR and NX. No separate runtime or SDK needed.
-The build uses GNU binutils rather than MinGW and lacks Windows SEH metadata.
-The test_pe mock loader runs the linked executable under mock Win32 APIs, not
-real Windows. No actual Windows rendering or input-routing test performed.
+Update APP_VERSION in update_model.h before building a new release.

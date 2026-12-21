@@ -8,19 +8,20 @@
 #include <assert.h>
 #include <sys/mman.h>
 #include "win.h"
+#include "update_win.h"
 #include "model.h"
 #include "recipes_data.h"
 #define MS __attribute__((ms_abi))
 typedef LRESULT (MS *Callback)(HWND,UINT,WPARAM,LPARAM);
 typedef struct {int id,x,y,w,h,visible,checked;DWORD ex;char text[2000],cls[32];Callback cb;int selected,items,enabled;intptr_t data[300];char list[300][200];} Window;
 static Window windows[64];static int count;static Callback panel_cb,ruler_cb;static Window *panel,*overlay;
-static POINT cursor={100,100};static int labels,tick_count,ticks[8],min_ink,max_ink,max_text_height;static char text_log[2048];static int timer_started,modal_calls;
+static POINT cursor={100,100};static int labels,tick_count,ticks[8],min_ink,max_ink,max_text_height;static char text_log[2048];static int timer_started,modal_calls,update_checks,update_prompts,update_errors,offer_mode,http_offset;
 static Window *get(int id){for(int i=0;i<count;i++)if(windows[i].id==id)return &windows[i];abort();}
 static void command(int id,int note){panel_cb(panel,WM_COMMAND,(WPARAM)(id|(note<<16)),0);}
 static void edit(int id,const char *s){strcpy(get(id)->text,s);command(id,EN_CHANGE);}
 static void draw(void){labels=0;tick_count=0;min_ink=999;max_ink=0;max_text_height=0;text_log[0]=0;ruler_cb(overlay,WM_PAINT,0,0);}
 static MS uint64_t noop(void){return 1;}
-static MS void exit_mock(UINT n){assert(n==0);puts("PASS: compiled PE entry, settings creation, percentage changes, painting calls, invalid totals, resize, lock, nudge, drag, hide/show and shutdown under mock Win32 APIs.");exit(0);}
+static MS void exit_mock(UINT n){assert(n==0);puts("PASS: automatic update check/prompt path and safe failed-download behavior in selected mock scenario.");puts("PASS: compiled PE entry, settings creation, percentage changes, painting calls, invalid totals, resize, lock, nudge, drag, hide/show and shutdown under mock Win32 APIs.");exit(0);}
 static MS uint16_t reg_mock(const WNDCLASSA *wc){if(strstr(wc->lpszClassName,"Settings"))panel_cb=(Callback)wc->lpfnWndProc;else ruler_cb=(Callback)wc->lpfnWndProc;return 1;}
 static MS HWND create_mock(DWORD ex,const char *cls,const char *text,DWORD style,int x,int y,int w,int h,HWND parent,HMENU menu,HINSTANCE inst,void *unused){
     (void)parent;(void)inst;(void)unused;assert(count<64);Window *v=&windows[count++];*v=(Window){.id=(int)(intptr_t)menu,.x=x,.y=y,.w=w,.h=h,.visible=(style&WS_VISIBLE)!=0,.ex=ex};strcpy(v->text,text);strcpy(v->cls,cls);v->selected=-1;v->enabled=1;
@@ -56,8 +57,19 @@ static MS BOOL extent_mock(HDC dc,const char *s,int n,POINT *p){(void)dc;(void)s
 static MS BOOL cursor_mock(POINT *p){*p=cursor;return 1;}
 static MS uintptr_t timer_mock(HWND h,uintptr_t id,UINT ms,void *callback){assert(h==panel&&id==1&&ms==150&&!callback);timer_started=1;return id;}
 static Window *flag_window(void){for(int i=0;i<count;i++)if(windows[i].id==0&&!strcmp(windows[i].cls,"STATIC")&&windows[i].x==476&&windows[i].y==389)return &windows[i];abort();}
+static MS WCHAR **argv_mock(const WCHAR *cmd,int *n){(void)cmd;static WCHAR arg[]={ 'x',0 };static WCHAR *v[]={arg,0};*n=1;return v;}
+static MS WCHAR *cmd_mock(void){static WCHAR s[]={'x',0};return s;}
+typedef DWORD (MS *ThreadProc)(void*);
+static MS HANDLE thread_mock(void *a,uintptr_t b,ThreadProc fn,void *ctx,DWORD flags,DWORD *tid){(void)a;(void)b;(void)flags;(void)tid;fn(ctx);return (HANDLE)1;}
+static MS HINTERNET http_mock(const WCHAR*a,DWORD b,const WCHAR*c,const WCHAR*d,DWORD e){(void)a;(void)b;(void)c;(void)d;(void)e;update_checks++;http_offset=0;return offer_mode?(HINTERNET)1:0;}
+static MS BOOL http_headers_mock(HINTERNET h,DWORD q,const WCHAR*n,void*out,DWORD*len,DWORD*idx){(void)h;(void)n;(void)idx;assert(q==(0x20000000u|19u)&&*len==4);*(DWORD*)out=200;return 1;}
+static MS BOOL http_read_mock(HINTERNET h,void*out,DWORD cap,DWORD*n){(void)h;
+    const char *body=update_checks==1?"{\"tag_name\":\"v1.2\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"MabiProCooking_v1.2.exe\",\"digest\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"size\":3,\"browser_download_url\":\"https://github.com/ExtensionMuncher/MabiPro-Cooking/releases/download/v1.2/MabiProCooking_v1.2.exe\"}]}":"bad";
+    DWORD rem=(DWORD)strlen(body)-(DWORD)http_offset;if(rem>cap)rem=cap;memcpy(out,body+http_offset,rem);http_offset+=(int)rem;*n=rem;return 1;
+}
+static MS BOOL post_mock(HWND h,UINT m,WPARAM w,LPARAM l){assert(h==panel&&m==WM_UPDATE_DONE);panel_cb(h,m,w,l);return 1;}
 static MS BOOL message_mock(MSG *m,HWND h,UINT a,UINT b){
-    (void)m;(void)h;(void)a;(void)b;assert(panel && overlay && overlay->visible && timer_started);assert(overlay->w==310);
+    (void)m;(void)h;(void)a;(void)b;assert(panel && overlay && overlay->visible && timer_started);assert(update_checks==(offer_mode==2?2:1)&&update_prompts==(offer_mode?1:0)&&update_errors==(offer_mode==2?1:0)&&!strcmp(get(211)->text,"Check for updates")&&get(211)->enabled);assert(overlay->w==310);
     assert(panel->w==840&&panel->h==686);
     panel_cb(panel,WM_PAINT,0,0);assert(strstr(text_log,"MabiPro Cooking")&&strstr(text_log,"Ruler setup")&&strstr(text_log,"Recipe cookbook"));
     assert(panel_cb(panel,WM_CTLCOLORSTATIC,1,(LPARAM)detail_window())!=0);
@@ -173,11 +185,16 @@ static MS BOOL message_mock(MSG *m,HWND h,UINT a,UINT b){
     puts("PASS: actual compiled recipe browser, 258 records, available-rank/method/evidence filters, case-insensitive search, details, all 241 complete presets and 17 blocked incomplete records, 2-slot labels, decimals, nonmodal evidence flags/no modal calls, incomplete/no-match guards, manual editing.");
     return 0;
 }
-static MS int fail_mock(HWND h,const char *s,const char *t,UINT type){(void)h;(void)type;modal_calls++;fprintf(stderr,"Unexpected message: %s (%s)\n",s,t);abort();}
+static MS int fail_mock(HWND h,const char *s,const char *t,UINT type){(void)h;(void)type;
+    if(!strcmp(t,"MabiPro Cooking update")){
+        if(strstr(s,"A new version of MabiPro Cooking is available")&&strstr(s,"Would you like to update?")){assert(offer_mode);update_prompts++;return offer_mode==2?6:7;}
+        if(strstr(s,"Your current version has not been replaced")){assert(offer_mode==2);update_errors++;return 1;}
+    }
+    modal_calls++;fprintf(stderr,"Unexpected message: %s (%s)\n",s,t);abort();}
 static void *api(const char *n){
 #define MAP(name,fn) if(!strcmp(n,#name))return (void*)fn
-    MAP(SetTimer,timer_mock);MAP(EnableWindow,enable_mock);MAP(CreateSolidBrush,brush_mock);MAP(FillRect,fill_mock);MAP(ExitProcess,exit_mock);MAP(RegisterClassA,reg_mock);MAP(CreateWindowExA,create_mock);MAP(GetWindowRect,rect_mock);MAP(GetClientRect,client_mock);MAP(SetWindowPos,pos_mock);MAP(ShowWindow,show_mock);MAP(GetWindowTextA,read_mock);MAP(SetWindowTextA,write_mock);MAP(SendMessageA,send_mock);MAP(GetWindowLongPtrA,style_mock);MAP(SetWindowLongPtrA,setstyle_mock);MAP(BeginPaint,paint_mock);MAP(DrawTextA,text_mock);MAP(GetTextExtentPoint32A,extent_mock);MAP(GetCursorPos,cursor_mock);MAP(GetMessageA,message_mock);MAP(MessageBoxA,fail_mock);
-    const char *allowed[]={"KillTimer","GetModuleHandleA","AdjustWindowRectEx","SetProcessDPIAware","GetStockObject","CreateFontA","LoadCursorA","SetLayeredWindowAttributes","InvalidateRect","UpdateWindow","CreateSolidBrush","FillRect","DeleteObject","SelectObject","SetBkMode","SetBkColor","SetTextColor","EndPaint","SetCapture","ReleaseCapture","GetSystemMetrics","DestroyWindow","PostQuitMessage","DefWindowProcA","TranslateMessage","DispatchMessageA"};
+    MAP(CommandLineToArgvW,argv_mock);MAP(GetCommandLineW,cmd_mock);MAP(CreateThread,thread_mock);MAP(WinHttpOpen,http_mock);MAP(WinHttpQueryHeaders,http_headers_mock);MAP(WinHttpReadData,http_read_mock);MAP(PostMessageA,post_mock);MAP(SetTimer,timer_mock);MAP(EnableWindow,enable_mock);MAP(CreateSolidBrush,brush_mock);MAP(FillRect,fill_mock);MAP(ExitProcess,exit_mock);MAP(RegisterClassA,reg_mock);MAP(CreateWindowExA,create_mock);MAP(GetWindowRect,rect_mock);MAP(GetClientRect,client_mock);MAP(SetWindowPos,pos_mock);MAP(ShowWindow,show_mock);MAP(GetWindowTextA,read_mock);MAP(SetWindowTextA,write_mock);MAP(SendMessageA,send_mock);MAP(GetWindowLongPtrA,style_mock);MAP(SetWindowLongPtrA,setstyle_mock);MAP(BeginPaint,paint_mock);MAP(DrawTextA,text_mock);MAP(GetTextExtentPoint32A,extent_mock);MAP(GetCursorPos,cursor_mock);MAP(GetMessageA,message_mock);MAP(MessageBoxA,fail_mock);
+    const char *allowed[]={"CloseHandle","LocalFree","GetModuleFileNameW","GetCurrentProcessId","GetLastError","CreateFileW","ReadFile","WriteFile","FlushFileBuffers","DeleteFileW","CopyFileW","CreateProcessW","OpenProcess","WaitForSingleObject","ReplaceFileW","MoveFileExW","GetFileAttributesW","WinHttpSetTimeouts","WinHttpConnect","WinHttpOpenRequest","WinHttpSetOption","WinHttpSendRequest","WinHttpReceiveResponse","WinHttpQueryHeaders","WinHttpReadData","WinHttpCloseHandle","KillTimer","GetModuleHandleA","AdjustWindowRectEx","SetProcessDPIAware","GetStockObject","CreateFontA","LoadCursorA","SetLayeredWindowAttributes","InvalidateRect","UpdateWindow","CreateSolidBrush","FillRect","DeleteObject","SelectObject","SetBkMode","SetBkColor","SetTextColor","EndPaint","SetCapture","ReleaseCapture","GetSystemMetrics","DestroyWindow","PostQuitMessage","DefWindowProcA","TranslateMessage","DispatchMessageA"};
     for(unsigned i=0;i<sizeof allowed/sizeof *allowed;i++)if(!strcmp(n,allowed[i]))return (void*)noop;
     fprintf(stderr,"Unexpected import: %s\n",n);abort();
 }
@@ -185,7 +202,7 @@ static uint16_t u16(unsigned char*p){uint16_t v;memcpy(&v,p,2);return v;}
 static uint32_t u32(unsigned char*p){uint32_t v;memcpy(&v,p,4);return v;}
 static uint64_t u64(unsigned char*p){uint64_t v;memcpy(&v,p,8);return v;}
 int main(int argc,char **argv){
-    assert(argc==2);FILE*f=fopen(argv[1],"rb");assert(f);fseek(f,0,SEEK_END);size_t size=ftell(f);rewind(f);unsigned char*file=malloc(size);assert(fread(file,1,size,f)==size);fclose(f);
+    assert(argc==2);const char *offer=getenv("TEST_UPDATE_OFFER");offer_mode=offer?(!strcmp(offer,"yes")?2:1):0;FILE*f=fopen(argv[1],"rb");assert(f);fseek(f,0,SEEK_END);size_t size=ftell(f);rewind(f);unsigned char*file=malloc(size);assert(fread(file,1,size,f)==size);fclose(f);
     unsigned char*pe=file+u32(file+60);assert(!memcmp(pe,"PE\0\0",4)&&u16(pe+4)==0x8664);
     unsigned char*opt=pe+24;assert(u16(opt)==0x20b&&u16(opt+68)==2);
     unsigned char*img=mmap(0,u32(opt+56),PROT_READ|PROT_WRITE|PROT_EXEC,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);assert(img!=MAP_FAILED);

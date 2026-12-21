@@ -48,6 +48,7 @@ static int parts[3]={400,300,300},bar_width=230,recipe_good=1,width_good=1,locke
 static POINT drag_origin,window_origin;
 static int slen(const char *s){int n=0;while(*s++)n++;return n;}
 static char *copy(char *d,const char *s){while(*s)*d++=*s++;*d=0;return d;}
+ #include "update_runtime.h"
 static void box(HDC dc,int x,int y,int w,int h,COLORREF color){
     RECT r={x,y,x+w,y+h};HBRUSH b=W(CreateSolidBrush)(color);if(b){W(FillRect)(dc,&r,b);W(DeleteObject)(b);}
 }
@@ -300,6 +301,8 @@ static LRESULT draw_ui_button(const DRAWITEMSTRUCT *d){
 }
 static LRESULT settings_proc(HWND h,UINT m,WPARAM w,LPARAM l){
     switch(m){
+        case WM_UPDATE_DONE:update_done((int)(intptr_t)w,(int)l);return 0;
+        case WM_CLOSE:if(update_busy==2){W(MessageBoxA)(h,"An update download is in progress. Please wait a moment.","MabiPro Cooking update",0x40);return 0;}break;
         case WM_PAINT:paint_settings(h);return 0;
         case WM_ERASEBKGND:return 1;
         case WM_DRAWITEM:return draw_ui_button((const DRAWITEMSTRUCT*)l);
@@ -320,6 +323,7 @@ static LRESULT settings_proc(HWND h,UINT m,WPARAM w,LPARAM l){
             else if(id==ID_EXACT_RANK)refresh_recipes(0);
             else if(id==ID_APPLY_FILTERS)refresh_recipes(1);
             else if(id==ID_RECIPES&&note==LBN_SELCHANGE)show_details();
+            else if(id==ID_CHECK_UPDATE)check_updates(1);
             else if(id==ID_CLEAR_FILTERS)clear_filters();
             else if(id==ID_LOAD)apply_recipe();
             else if(id==ID_MANUAL)manual_mode();
@@ -339,6 +343,7 @@ static LRESULT settings_proc(HWND h,UINT m,WPARAM w,LPARAM l){
 }
 /* Freestanding executable entry point: no CRT, scripts or external runtime. */
 void entry(void){
+    updater_entry();
     W(SetProcessDPIAware)();
     instance=W(GetModuleHandleA)(0);
     font=(HFONT)W(GetStockObject)(17);
@@ -355,9 +360,10 @@ void entry(void){
     WNDCLASSA b={0};b.lpfnWndProc=ruler_proc;b.hInstance=instance;b.hCursor=a.hCursor;b.lpszClassName="MabiProRulerOverlay";
     if(!W(RegisterClassA)(&a)||!W(RegisterClassA)(&b)){W(MessageBoxA)(0,"Could not register window classes.","MabiPro Cooking Ruler",16);W(ExitProcess)(1);}
     RECT r={0,0,840,686};W(AdjustWindowRectEx)(&r,WS_OVERLAPPED_SIMPLE,0,WS_EX_TOPMOST);
-    settings=W(CreateWindowExA)(WS_EX_TOPMOST,a.lpszClassName,"MabiPro Cooking Ruler v1.0",WS_OVERLAPPED_SIMPLE|WS_CLIPCHILDREN,100,24,r.right-r.left,r.bottom-r.top,0,0,instance,0);
+    settings=W(CreateWindowExA)(WS_EX_TOPMOST,a.lpszClassName,"MabiPro Cooking Ruler v" APP_VERSION,WS_OVERLAPPED_SIMPLE|WS_CLIPCHILDREN,100,24,r.right-r.left,r.bottom-r.top,0,0,instance,0);
     ruler=W(CreateWindowExA)(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_LAYERED|WS_EX_NOACTIVATE,b.lpszClassName,"MabiPro Ruler",WS_POPUP,100,390,bar_width+2*PAD,HEIGHT,0,0,instance,0);
     if(!settings||!ruler||!W(SetLayeredWindowAttributes)(ruler,KEY,255,1)){W(MessageBoxA)(0,"Could not create transparent ruler.","MabiPro Cooking Ruler",16);W(ExitProcess)(1);}
+    update_button=control("BUTTON","Check for updates",WS_TABSTOP|BS_OWNERDRAW,0,650,15,162,29,ID_CHECK_UPDATE);
     active_label=label("Manual percentages",28,105,784,22);
     for(int i=0;i<3;i++){char buf[30],*p=copy(buf,"Ingredient ");p=number(p,i+1);copy(p," (%)");ingredient_labels[i]=label(buf,28+i*190,132,180,27);}
     const char *initial[3]={"40","30","30"};
@@ -388,6 +394,7 @@ void entry(void){
     load_button=control("BUTTON","Load selected recipe",WS_TABSTOP|BS_OWNERDRAW,0,476,632,336,30,ID_LOAD);
     label("Amber = classic source; red = uncertain / incomplete.\r\nAll complete ratios load without prompts.",28,631,432,36);
     ready=1;update();refresh_recipes(1);W(SetTimer)(settings,FILTER_TIMER,150,0);W(ShowWindow)(settings,5);recenter();W(ShowWindow)(ruler,4);W(UpdateWindow)(settings);W(UpdateWindow)(ruler);
+    if(!skip_startup_check)check_updates(0);
     MSG msg;int result;while((result=W(GetMessageA)(&msg,0,0,0))>0){W(TranslateMessage)(&msg);W(DispatchMessageA)(&msg);}
     if(ru_font!=font)W(DeleteObject)(ru_font);
     if(ui_title!=ui_bold)W(DeleteObject)(ui_title);
