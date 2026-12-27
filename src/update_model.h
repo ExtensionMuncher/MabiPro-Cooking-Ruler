@@ -2,10 +2,10 @@
 #define UPDATE_MODEL_H
 #include <stdint.h>
 #ifndef APP_VERSION
-#define APP_VERSION "1.1"
+#define APP_VERSION "1.2"
 #endif
 static const char update_version_marker[] __attribute__((used))="MABIPROCOOKING_VERSION=v" APP_VERSION;
-#define REPO "ExtensionMuncher/MabiPro-Cooking"
+#define REPO "ExtensionMuncher/MabiPro-Cooking-Ruler"
 #define UPDATE_LIMIT (16u*1024u*1024u)
 typedef struct {char tag[32], digest[65], url[240]; uint32_t size;} ReleaseAsset;
 static int streq(const char*a,const char*b){while(*a&&*a==*b){a++;b++;}return *a==*b;}

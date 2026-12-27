@@ -13,7 +13,7 @@
 #include "recipes_data.h"
 #define MS __attribute__((ms_abi))
 typedef LRESULT (MS *Callback)(HWND,UINT,WPARAM,LPARAM);
-typedef struct {int id,x,y,w,h,visible,checked;DWORD ex;char text[2000],cls[32];Callback cb;int selected,items,enabled;intptr_t data[300];char list[300][200];} Window;
+typedef struct {int id,x,y,w,h,visible,checked;DWORD ex;char text[4096],cls[32];Callback cb;int selected,items,enabled;intptr_t data[300];char list[300][256];} Window;
 static Window windows[64];static int count;static Callback panel_cb,ruler_cb;static Window *panel,*overlay;
 static POINT cursor={100,100};static int labels,tick_count,ticks[8],min_ink,max_ink,max_text_height;static char text_log[2048];static int timer_started,modal_calls,update_checks,update_prompts,update_errors,offer_mode,http_offset;
 static Window *get(int id){for(int i=0;i<count;i++)if(windows[i].id==id)return &windows[i];abort();}
@@ -37,7 +37,7 @@ static MS BOOL enable_mock(HWND h,BOOL v){((Window*)h)->enabled=v;return 1;}
 static MS LRESULT send_mock(HWND h,UINT m,WPARAM w,LPARAM l){Window *v=h;switch(m){
  case BM_GETCHECK:return v->checked;
  case BM_SETCHECK:v->checked=(int)w;return 0;
- case LB_ADDSTRING:case CB_ADDSTRING:assert(v->items<300&&strlen((const char*)l)<200);strcpy(v->list[v->items],(const char*)l);return v->items++;
+ case LB_ADDSTRING:case CB_ADDSTRING:assert(v->items<300&&strlen((const char*)l)<256);strcpy(v->list[v->items],(const char*)l);return v->items++;
  case CB_SETITEMDATA:case LB_SETITEMDATA:assert(w<(WPARAM)v->items);v->data[w]=l;return 0;
  case CB_GETITEMDATA:case LB_GETITEMDATA:assert(w<(WPARAM)v->items);return v->data[w];
  case LB_RESETCONTENT:v->items=0;v->selected=-1;return 0;
@@ -64,7 +64,7 @@ static MS HANDLE thread_mock(void *a,uintptr_t b,ThreadProc fn,void *ctx,DWORD f
 static MS HINTERNET http_mock(const WCHAR*a,DWORD b,const WCHAR*c,const WCHAR*d,DWORD e){(void)a;(void)b;(void)c;(void)d;(void)e;update_checks++;http_offset=0;return offer_mode?(HINTERNET)1:0;}
 static MS BOOL http_headers_mock(HINTERNET h,DWORD q,const WCHAR*n,void*out,DWORD*len,DWORD*idx){(void)h;(void)n;(void)idx;assert(q==(0x20000000u|19u)&&*len==4);*(DWORD*)out=200;return 1;}
 static MS BOOL http_read_mock(HINTERNET h,void*out,DWORD cap,DWORD*n){(void)h;
-    const char *body=update_checks==1?"{\"tag_name\":\"v1.2\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"MabiProCooking_v1.2.exe\",\"digest\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"size\":3,\"browser_download_url\":\"https://github.com/ExtensionMuncher/MabiPro-Cooking/releases/download/v1.2/MabiProCooking_v1.2.exe\"}]}":"bad";
+    const char *body=update_checks==1?"{\"tag_name\":\"v1.3\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"MabiProCooking_v1.3.exe\",\"digest\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"size\":3,\"browser_download_url\":\"https://github.com/ExtensionMuncher/MabiPro-Cooking-Ruler/releases/download/v1.3/MabiProCooking_v1.3.exe\"}]}":"bad";
     DWORD rem=(DWORD)strlen(body)-(DWORD)http_offset;if(rem>cap)rem=cap;memcpy(out,body+http_offset,rem);http_offset+=(int)rem;*n=rem;return 1;
 }
 static MS BOOL post_mock(HWND h,UINT m,WPARAM w,LPARAM l){assert(h==panel&&m==WM_UPDATE_DONE);panel_cb(h,m,w,l);return 1;}
@@ -159,12 +159,35 @@ static MS BOOL message_mock(MSG *m,HWND h,UINT a,UINT b){
     strcpy(get(201)->text,"  fruit  ");panel_cb(panel,WM_TIMER,1,0);assert(get(205)->items>0&&get(205)->items<77);
     command(208,0);assert(get(205)->items==258);
     puts("PASS: 3,380 exact/unlocked method/rank/evidence combinations, reset, delayed/dropdown-close notifications, timer fallback and manual Apply filters.");
+    /* New effect filters combine with rank, method, evidence and exact mode. */
+    assert(get(212)->items==EFFECT_FILTER_COUNT+1);
+    for(int f=0;f<=EFFECT_FILTER_COUNT;f++){
+      for(int scenario=0;scenario<4;scenario++){
+        command(208,0);
+        int method=scenario==1?2:0,rank=scenario==1?3:scenario==2?3:0,status=scenario==3?1:0,exact=scenario==2;
+        filter(202,method);filter(203,rank);filter(204,status);get(210)->checked=exact;command(210,0);
+        filter(212,f);int expected=0;
+        for(int i=0;i<RECIPE_COUNT;i++){
+          const Recipe *r=&recipes[i];
+          if((!f||(r->effect_mask&(1u<<(f-1))))&&(!method||r->method==method-1)&&(!rank||(exact?r->rank==rank-1:r->rank>0&&r->rank<=rank-1))&&(!status||r->status==status-1)){
+            assert(expected<get(205)->items&&get(205)->data[expected]==i);expected++;
+          }
+        }
+        assert(get(205)->items==expected);
+      }
+    }
+    command(208,0);get(212)->selected=1;panel_cb(panel,WM_TIMER,1,0);assert(get(205)->items>0&&get(205)->items<258);
+    command(208,0);assert(get(212)->selected==0&&get(205)->items==258);
+    edit(201,"fried onion dexterity");assert(get(205)->items>0);
+    command(208,0);filter(212,12);assert(get(205)->items==36&&strstr(detail_window()->text,"Unknown"));
+    command(208,0);assert(get(205)->items==258);
+    puts("PASS: all effect filter options in 84 combined scenarios, timer fallback, reset, stat search, unknown evidence.");
     filter(204,1);assert(get(205)->items==7);
     /* Rank and ingredient/stop details. */
     assert(strstr(get(205)->list[0],"R 9 | Fried Onion"));
-    assert(strstr(detail_window()->text,"Rank 9")&&strstr(detail_window()->text,"Stop at 87%"));
+    assert(strstr(detail_window()->text,"Rank 9")&&strstr(detail_window()->text,"Stop at 87%")&&strstr(detail_window()->text,"HP +10, DEX +12")&&strstr(detail_window()->text,"FOOD EFFECTS")&&strstr(detail_window()->text,"mgb.game-db.tw"));
     command(206,0);assert(!strcmp(get(101)->text,"47")&&!strcmp(get(102)->text,"40")&&!strcmp(get(103)->text,"13"));draw();assert(ticks[1]==148&&ticks[2]==240&&strstr(text_log,"87%"));
-    select_recipe(1);command(206,0);draw();assert(tick_count==3&&strstr(text_log,"55%")&&!strstr(text_log,"+0%"));
+    assert(get(213)->enabled);select_recipe(1);command(206,0);draw();assert(tick_count==3&&strstr(text_log,"55%")&&!strstr(text_log,"+0%"));
     edit(101,"54.5");edit(102,"45.5");draw();assert(strstr(text_log,"54.5%"));
     filter(204,0);assert(get(205)->items==258);
     filter(202,12);filter(203,12);assert(get(205)->items==6);for(int i=0;i<get(205)->items;i++)assert(strstr(get(205)->list[i],"R 6 |"));
@@ -181,7 +204,7 @@ static MS BOOL message_mock(MSG *m,HWND h,UINT a,UINT b){
         if(r->complete){assert(get(206)->enabled);for(int j=0;j<3;j++)assert(parse_percent(get(101+j)->text)==r->pct[j]);assert(modal_calls==0);draw();assert(ticks[0]==40&&ticks[tick_count-1]==270);}
         else{assert(!get(206)->enabled&&modal_calls==0);for(int j=0;j<3;j++)assert(parse_percent(get(101+j)->text)==old_p[j]);}
     }
-    command(207,0);edit(101,"40");edit(102,"30");edit(103,"30");draw();assert(tick_count==4);
+    command(207,0);assert(!get(213)->enabled);edit(101,"40");edit(102,"30");edit(103,"30");draw();assert(tick_count==4);
     puts("PASS: actual compiled recipe browser, 258 records, available-rank/method/evidence filters, case-insensitive search, details, all 241 complete presets and 17 blocked incomplete records, 2-slot labels, decimals, nonmodal evidence flags/no modal calls, incomplete/no-match guards, manual editing.");
     return 0;
 }

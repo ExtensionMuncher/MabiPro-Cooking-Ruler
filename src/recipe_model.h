@@ -27,6 +27,7 @@ static int search_matches(const Recipe *r,const char *search){
         while(*search&&word_char((unsigned char)*search)){if(n<99)word[n++]=*search;search++;}
         word[n]=0;int found=contains_case(r->name,word);
         for(int i=0;i<3&&!found;i++)found=contains_case(r->ingredient[i],word);
+        if(!found)found=contains_case(r->effect_search,word);
         if(!found)return 0;
     }
     return 1;
@@ -38,6 +39,7 @@ static int recipe_matches_mode(const Recipe *r,const char *search,int method,int
 static int recipe_matches(const Recipe *r,const char *search,int method,int rank,int status){
     return recipe_matches_mode(r,search,method,rank,status,0);
 }
+static int effect_matches(const Recipe *r,int filter){return filter<0||(filter<EFFECT_FILTER_COUNT&&(r->effect_mask & (1u<<filter))!=0);}
 static int recipe_loadable(const Recipe *r){return r->complete&&valid(r->pct[0],r->pct[1],r->pct[2]);}
 /* Evidence is a nonmodal advisory, never a statement of server exclusion. */
 static int evidence_level(const Recipe *r){

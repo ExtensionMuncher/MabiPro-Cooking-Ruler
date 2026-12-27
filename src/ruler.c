@@ -27,11 +27,13 @@
 #define ID_CLEAR_FILTERS 208
 #define ID_APPLY_FILTERS 209
 #define ID_EXACT_RANK 210
+#define ID_EFFECT_FILTER 212
+#define ID_ACTIVE_EFFECTS 213
 #define FILTER_TIMER 1
 static HWND settings,ruler,ed[3],width_edit,status,check,hide;
-static HWND search_edit,method_combo,rank_combo,evidence_combo,recipe_list,detail,recipe_count,load_button,active_label,ingredient_labels[3],evidence_flag,exact_check;
+static HWND search_edit,method_combo,rank_combo,evidence_combo,recipe_list,detail,recipe_count,load_button,active_label,ingredient_labels[3],evidence_flag,exact_check,effect_combo,active_effect,active_effect_button;
 static int loading=0,active_recipe=-1,visible_count=0,clearing_filters=0,filter_busy=0,flag_level=-1;
-static int last_method=-9,last_rank=-9,last_evidence=-9,last_exact=-9,last_selection=-9;
+static int last_method=-9,last_rank=-9,last_evidence=-9,last_exact=-9,last_effect=-9,last_selection=-9;
 static char last_search[100];
 static HINSTANCE instance;
 static HFONT font,ru_font,ui_font,ui_bold,ui_title;
@@ -169,13 +171,13 @@ static COLORREF flag_color(int level){
     return UI_MUTED;
 }
 static void show_details(void){
-    int i=selected_recipe();char msg[1400],*p=msg;
+    int i=selected_recipe();static char msg[sizeof(Recipe)+512];char *p=msg;
     last_selection=i;flag_level=i<0?-1:evidence_level(&recipes[i]);
     W(SetWindowTextA)(evidence_flag,flag_text(flag_level));W(InvalidateRect)(evidence_flag,0,1);
-    if(i<0){W(SetWindowTextA)(detail,"No recipes match all of the selected filters.\r\n\r\nChoose All records under Evidence, broaden rank/method, or click Clear filters.\r\n\r\nRank includes lower ranks unless Exact rank is checked.");W(EnableWindow)(load_button,0);return;}
+    if(i<0){W(SetWindowTextA)(detail,"No recipes match all of the selected filters.\r\n\r\nChoose All records under Evidence, broaden rank/method/effects, or click Clear filters.\r\n\r\nRank includes lower ranks unless Exact rank is checked.");W(EnableWindow)(load_button,0);return;}
     const Recipe *r=&recipes[i];
     p=copy(p,r->name);p=copy(p,"  |  Rank ");p=copy(p,rank_names[r->rank]);p=copy(p,"  |  ");p=copy(p,method_names[r->method]);p=copy(p,"\r\n");
-    p=copy(p,status_names[r->status]);p=copy(p,"\r\n");p=copy(p,r->variant);p=copy(p,"\r\n\r\n");
+    p=copy(p,status_names[r->status]);p=copy(p,"\r\n");p=copy(p,r->variant);p=copy(p,"\r\n");p=copy(p,r->effect_summary);p=copy(p,"\r\n\r\n");
     int total=0;
     for(int j=0;j<3;j++)if(r->ingredient[j][0]){
         p=copy(p,r->ingredient[j]);p=copy(p,": ");
@@ -183,7 +185,7 @@ static void show_details(void){
         p=copy(p,"\r\n");
     }
     if(!r->complete)p=copy(p,"Cannot load: complete measurements not available.\r\n");
-    p=copy(p,"\r\n");p=copy(p,r->notes);p=copy(p,"\r\n\r\nSources: ");p=copy(p,r->source);p=copy(p,"\r\nID: ");copy(p,r->id);
+    p=copy(p,"\r\nFOOD EFFECTS\r\n");p=copy(p,r->effect_detail);p=copy(p,"\r\n\r\nRECIPE NOTES\r\n");p=copy(p,r->notes);p=copy(p,"\r\n\r\nSources: ");p=copy(p,r->source);p=copy(p,"\r\nID: ");copy(p,r->id);
     W(SetWindowTextA)(detail,msg);W(EnableWindow)(load_button,recipe_loadable(r));
 }
 /* Read stable values stored in the native controls, not assumed positions. */
@@ -196,22 +198,22 @@ static int combo_filter(HWND h){
 static int same_string(const char *a,const char *b){while(*a&&*a==*b){a++;b++;}return *a==*b;}
 static void refresh_recipes(int force){
     if(!ready||clearing_filters||filter_busy)return;
-    char search[100],item[180],count_text[80];int old=selected_recipe(),sel=0,expected=0;
+    char search[100],item[256],count_text[80];int old=selected_recipe(),sel=0,expected=0;
     W(GetWindowTextA)(search_edit,search,sizeof search);
-    int method=combo_filter(method_combo),rank=combo_filter(rank_combo),evidence=combo_filter(evidence_combo);
+    int method=combo_filter(method_combo),rank=combo_filter(rank_combo),evidence=combo_filter(evidence_combo),effect=combo_filter(effect_combo);
     int exact=W(SendMessageA)(exact_check,BM_GETCHECK,0,0)==1;
-    if(!force&&method==last_method&&rank==last_rank&&evidence==last_evidence&&exact==last_exact&&same_string(search,last_search)){
+    if(!force&&method==last_method&&rank==last_rank&&evidence==last_evidence&&exact==last_exact&&effect==last_effect&&same_string(search,last_search)){
         if(old!=last_selection)show_details();
         return;
     }
-    filter_busy=1;last_method=method;last_rank=rank;last_evidence=evidence;last_exact=exact;copy(last_search,search);
+    filter_busy=1;last_method=method;last_rank=rank;last_evidence=evidence;last_exact=exact;last_effect=effect;copy(last_search,search);
     W(SendMessageA)(recipe_list,WM_SETREDRAW,0,0);
     W(SendMessageA)(recipe_list,LB_RESETCONTENT,0,0);visible_count=0;
     for(int i=0;i<RECIPE_COUNT;i++){
         const Recipe *r=&recipes[i];
-        if(!(exact?recipe_matches_mode(r,search,method,rank,evidence,1):recipe_matches(r,search,method,rank,evidence)))continue;
+        if(!effect_matches(r,effect)||!(exact?recipe_matches_mode(r,search,method,rank,evidence,1):recipe_matches(r,search,method,rank,evidence)))continue;
         expected++;
-        char *p=copy(item,"R ");p=copy(p,rank_names[r->rank]);p=copy(p," | ");p=copy(p,r->name);p=copy(p," | ");p=copy(p,r->variant);p=copy(p," | ");p=copy(p,status_names[r->status]);
+        char *p=copy(item,"R ");p=copy(p,rank_names[r->rank]);p=copy(p," | ");p=copy(p,r->name);p=copy(p," | ");p=copy(p,r->effect_summary);p=copy(p," | ");p=copy(p,r->variant);p=copy(p," | ");p=copy(p,status_names[r->status]);
         if(!r->complete)p=copy(p," [no ratios]");
         LRESULT idx=W(SendMessageA)(recipe_list,LB_ADDSTRING,0,(LPARAM)item);
         if(idx<0||idx>=RECIPE_COUNT)continue;
@@ -233,6 +235,7 @@ static void clear_filters(void){
     W(SendMessageA)(method_combo,CB_SETCURSEL,0,0);
     W(SendMessageA)(rank_combo,CB_SETCURSEL,0,0);
     W(SendMessageA)(evidence_combo,CB_SETCURSEL,0,0);
+    W(SendMessageA)(effect_combo,CB_SETCURSEL,0,0);
     W(SendMessageA)(exact_check,BM_SETCHECK,0,0);
     clearing_filters=0;
     refresh_recipes(1);
@@ -243,6 +246,8 @@ static void active_caption(int modified){
         const Recipe *r=&recipes[active_recipe];p=copy(p,r->name);p=copy(p," | Rank ");p=copy(p,rank_names[r->rank]);p=copy(p," | ");p=copy(p,method_names[r->method]);p=copy(p," | ");p=copy(p,flag_text(evidence_level(r)));if(modified)copy(p," | Edited");
     }
     W(SetWindowTextA)(active_label,msg);W(InvalidateRect)(active_label,0,1);
+    W(SetWindowTextA)(active_effect,active_recipe<0?"No active recipe effects":modified?"Recipe edited - reference effects only":recipes[active_recipe].effect_summary);
+    W(EnableWindow)(active_effect_button,active_recipe>=0);
 }
 static void manual_mode(void){active_recipe=-1;for(int j=0;j<3;j++){char buf[30],*p=copy(buf,"Ingredient ");p=number(p,j+1);copy(p," (%)");W(SetWindowTextA)(ingredient_labels[j],buf);}active_caption(0);}
 static void apply_recipe(void){
@@ -279,10 +284,10 @@ static void paint_settings(HWND h){
     ui_text(dc,"MabiPro Cooking",27,3,480,38,ui_title,WHITE,0);
     ui_text(dc,"Classic cooking  /  Offline cookbook",29,37,480,17,ui_font,RGB(210,224,214),0);
     ui_panel(dc,14,73,812,186);
-    ui_text(dc,"Ruler setup",28,81,400,23,ui_bold,UI_FOREST,0);
+    ui_text(dc,"Ruler setup",28,81,165,23,ui_bold,UI_FOREST,0);
     box(dc,28,194,784,1,UI_BORDER);
     ui_panel(dc,14,271,812,401);
-    ui_text(dc,"Recipe cookbook",28,280,400,24,ui_bold,UI_FOREST,0);
+    ui_text(dc,"Recipe cookbook",28,280,420,24,ui_bold,UI_FOREST,0);
     box(dc,28,380,784,1,UI_BORDER);
     W(EndPaint)(h,&ps);
 }
@@ -320,6 +325,8 @@ static LRESULT settings_proc(HWND h,UINT m,WPARAM w,LPARAM l){
             if(id>=ID_A && id<=ID_WIDTH && note==EN_CHANGE){if(ready&&!loading&&id<ID_WIDTH&&active_recipe>=0){const Recipe *r=&recipes[active_recipe];int modified=0;char buf[24];for(int j=0;j<3;j++){W(GetWindowTextA)(ed[j],buf,sizeof buf);if(parse_percent(buf)!=r->pct[j])modified=1;}active_caption(modified);}update();}
             else if(id==ID_SEARCH && note==EN_CHANGE)refresh_recipes(0);
             else if(id>=ID_METHOD&&id<=ID_EVIDENCE&&(note==CBN_SELCHANGE||note==CBN_SELENDOK||note==CBN_CLOSEUP))refresh_recipes(0);
+            else if(id==ID_EFFECT_FILTER&&(note==CBN_SELCHANGE||note==CBN_SELENDOK||note==CBN_CLOSEUP))refresh_recipes(0);
+            else if(id==ID_ACTIVE_EFFECTS&&active_recipe>=0)W(MessageBoxA)(settings,recipes[active_recipe].effect_detail,recipes[active_recipe].name,0x40);
             else if(id==ID_EXACT_RANK)refresh_recipes(0);
             else if(id==ID_APPLY_FILTERS)refresh_recipes(1);
             else if(id==ID_RECIPES&&note==LBN_SELCHANGE)show_details();
@@ -365,6 +372,9 @@ void entry(void){
     if(!settings||!ruler||!W(SetLayeredWindowAttributes)(ruler,KEY,255,1)){W(MessageBoxA)(0,"Could not create transparent ruler.","MabiPro Cooking Ruler",16);W(ExitProcess)(1);}
     update_button=control("BUTTON","Check for updates",WS_TABSTOP|BS_OWNERDRAW,0,650,15,162,29,ID_CHECK_UPDATE);
     active_label=label("Manual percentages",28,105,784,22);
+    active_effect=label("No active recipe effects",200,82,441,21);
+    active_effect_button=control("BUTTON","Active food effects",WS_TABSTOP|BS_OWNERDRAW,0,650,79,162,26,ID_ACTIVE_EFFECTS);
+    W(EnableWindow)(active_effect_button,0);
     for(int i=0;i<3;i++){char buf[30],*p=copy(buf,"Ingredient ");p=number(p,i+1);copy(p," (%)");ingredient_labels[i]=label(buf,28+i*190,132,180,27);}
     const char *initial[3]={"40","30","30"};
     for(int i=0;i<3;i++){ed[i]=control("EDIT",initial[i],WS_TABSTOP|0x80,0x200,28+i*190,160,178,27,ID_A+i);W(SendMessageA)(ed[i],EM_SETLIMITTEXT,8,0);}
@@ -378,7 +388,9 @@ void entry(void){
     label("Move 1 px:",28,230,78,19);button("<",109,223,34,28,ID_LEFT);button(">",148,223,34,28,ID_RIGHT);button("Up",187,223,42,28,ID_UP);button("Down",234,223,55,28,ID_DOWN);
     button("Recenter",301,223,104,28,ID_RESET);
     label("White = cumulative stop; gold + = amount",465,230,347,19);
-    label("Search name / ingredient",28,310,245,20);label("Method",285,310,145,20);label("Your Cooking rank",442,310,129,20);label("Evidence (optional)",583,310,229,20);
+    label("Search dish / ingredient / stat",28,310,245,20);label("Method",285,310,145,20);label("Your Cooking rank",442,310,129,20);label("Evidence (optional)",583,310,229,20);
+    label("Food effect",462,281,94,21);
+    effect_combo=combo(ID_EFFECT_FILTER,558,277,254,"All effects",&effect_filter_names[0][0],EFFECT_FILTER_COUNT,sizeof effect_filter_names[0],0);
     search_edit=control("EDIT","",WS_TABSTOP|0x80,0x200,28,333,245,27,ID_SEARCH);W(SendMessageA)(search_edit,EM_SETLIMITTEXT,96,0);
     method_combo=combo(ID_METHOD,285,333,145,"All methods",&method_names[0][0],METHOD_COUNT,sizeof method_names[0],0);
     rank_combo=combo(ID_RANK,442,333,129,"All ranks",&rank_names[0][0],RANK_COUNT,sizeof rank_names[0],0);
@@ -389,7 +401,7 @@ void entry(void){
     button("Clear filters",340,385,120,26,ID_CLEAR_FILTERS);
     evidence_flag=label("",476,389,336,22);
     recipe_list=control("LISTBOX","",WS_TABSTOP|WS_VSCROLL|WS_HSCROLL|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT,0x200,28,414,432,207,ID_RECIPES);
-    W(SendMessageA)(recipe_list,LB_SETHORIZONTALEXTENT,1200,0);
+    W(SendMessageA)(recipe_list,LB_SETHORIZONTALEXTENT,1700,0);
     detail=control("EDIT","",WS_TABSTOP|WS_VSCROLL|ES_MULTILINE|ES_AUTOVSCROLL|ES_READONLY,0x200,476,414,336,207,0);
     load_button=control("BUTTON","Load selected recipe",WS_TABSTOP|BS_OWNERDRAW,0,476,632,336,30,ID_LOAD);
     label("Amber = classic source; red = uncertain / incomplete.\r\nAll complete ratios load without prompts.",28,631,432,36);
