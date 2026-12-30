@@ -4,27 +4,31 @@ A Windows x64 cooking ruler and searchable cookbook for classic Mabinogi and Mab
 
 ## Getting started
 
-Download the latest executable from [GitHub Releases](https://github.com/ExtensionMuncher/MabiPro-Cooking-Ruler/releases). Extract it to a writable folder and run it.
+Download the latest executable from [Releases](https://github.com/ExtensionMuncher/MabiPro-Cooking-Ruler/releases), place it in a writable folder and run it.
 
-1. Unlock and align the measurement bar with the game's cooking fill bar.
+1. Unlock and align the ruler with the game's cooking fill bar.
 2. Adjust its width if needed (230 px by default).
-3. Select a recipe or enter ingredient percentages manually. White labels show cumulative stops; gold labels show individual amounts.
+3. Select a recipe or enter percentages manually. White labels show cumulative stops; gold labels show individual ingredient amounts.
 4. Lock the ruler to enable click-through. Use **Show measurement bar** to hide or restore it.
 
 ## Cookbook
 
-- 258 research records, including variants; 241 have complete measurements.
-- Search by dish, ingredient or stat (e.g. STR, intelligence), and filter by method, Cooking rank, recipe evidence and reported food effects.
-- Your rank includes lower-rank recipes unless **Exact rank only** is selected.
-- Select a record and choose **Load selected recipe**; incomplete ratios cannot load.
-- Green identifies player-reported ratios, amber classic documented ratios, and red less certain or incomplete records.
+- 216 dishes and 357 recipe records, including variants; 340 have complete measurements.
+- Search by dish, ingredient or stat, and filter by cooking method, rank, evidence and food effects.
+- Your cooking rank includes lower ranks unless **Exact rank only** is selected.
+- Select a dish and choose its measurement variant, then select **Load selected recipe**.
+- **Recipe**, **Effects** and **Sources** share the same proportional-font presentation and section hierarchy. **Recipe** shows the ingredients and cumulative stops in aligned columns. **Effects** is the only view showing stat values; it uses proportional text, color-coded signed values, aligned quality columns and separated source sections. It also shows satiety, gradual effects, body changes and duration context. **Sources** contains the detailed provenance.
+- **Active food effects** opens the loaded recipe's effects. If you manually edit the percentages, the reported effects remain reference values only.
+- Light mode is the first-run default; switch to dark mode in the header. Your theme choice is remembered on startup. Drag the bottom window edge to expand the cookbook.
 
-The cookbook is a research inventory, not a current MabiPro server export. See [the recipe database](data/recipes.json) for sources and evidence. Historical documentation does not establish current-server compatibility.
+Historical recipes and later references are labeled distinctly from MabiPro player reports. Unknown values are not zero, and historical retail evidence is not current-server verification. Incomplete ratios cannot be loaded. The cookbook retains uncertain records and variations for reference, without interrupting cooking with confirmation dialogs.
 
-## Food effects
+The [recipe database](data/recipes.json) includes the original 258 IDs, historical source details and source-specific observations. No universal buff duration is assumed.
 
-Results show a compact effect summary; select a recipe for source-separated quality ranges, penalties, duration, satiety, body and gradual effects where documented. Use **Active food effects** for the loaded recipe; manually changed ratios are reference-only. The measurement bar remains unchanged.
+## Updates
 
-Classic Taiwanese guide values are distinguished from later Japanese and Taiwanese references and MabiPro player reports. Food-effect filters include any reported source; a match is not a guarantee of current-server behavior. Unknown values are not zero. Gradual and body coefficients are not instant stat bonuses.
+The updater checks the current repository's releases. Version 1.1 users who downloaded before the repository rename must update manually once.
 
-The repository has been renamed. If v1.1 cannot retrieve the update, download v1.2 manually once.
+## Build from source
+
+See [BUILD.txt](src/BUILD.txt) for the offline Windows x64 build and regression commands.
