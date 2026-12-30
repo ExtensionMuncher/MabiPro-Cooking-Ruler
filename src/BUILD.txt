@@ -1,16 +1,23 @@
 Build and test (Linux x86-64, offline)
 =====================================
 Dependencies: GCC, GNU binutils with i386pep linker support, Python 3.
+The build compiles C with the Microsoft x64 ABI and links a Windows PE32+ GUI executable.
 From src:
-  python3 build.py ../MabiProCooking.exe
+
+  python3 build.py ../MabiProCooking_v1.3.exe
   python3 test_food_effects.py
   gcc -O2 -Wall test_model.c -o /tmp/mabipro-model && /tmp/mabipro-model
   gcc -O2 -Wall -Wno-unused-function test_recipes.c -o /tmp/mabipro-recipes && /tmp/mabipro-recipes
   gcc -O2 -Wall -Wno-unused-function -fshort-wchar test_pe.c -o /tmp/mabipro-pe
-  /tmp/mabipro-pe ../MabiProCooking.exe
-  TEST_UPDATE_OFFER=no /tmp/mabipro-pe ../MabiProCooking.exe
-  TEST_UPDATE_OFFER=yes /tmp/mabipro-pe ../MabiProCooking.exe
-  gcc -O2 -Wall -Wno-unused-function -Wno-unused-variable -DAPP_VERSION='"1.1"' -fshort-wchar -ffunction-sections -fdata-sections -Wl,--gc-sections test_updater.c -o /tmp/mabipro-updater
-  /tmp/mabipro-updater ../MabiProCooking.exe "$(sha256sum ../MabiProCooking.exe | cut -d' ' -f1)"
+  /tmp/mabipro-pe ../MabiProCooking_v1.3.exe
+  TEST_NO_RICHEDIT=1 /tmp/mabipro-pe ../MabiProCooking_v1.3.exe
+  TEST_THEME=1 /tmp/mabipro-pe ../MabiProCooking_v1.3.exe
+  TEST_THEME=0 /tmp/mabipro-pe ../MabiProCooking_v1.3.exe
+  TEST_THEME=2 /tmp/mabipro-pe ../MabiProCooking_v1.3.exe
+  TEST_UPDATE_OFFER=no /tmp/mabipro-pe ../MabiProCooking_v1.3.exe
+  TEST_UPDATE_OFFER=yes /tmp/mabipro-pe ../MabiProCooking_v1.3.exe
+  gcc -O2 -Wall -Wno-unused-function -Wno-unused-variable -DAPP_VERSION='"1.2"' -fshort-wchar -ffunction-sections -fdata-sections -Wl,--gc-sections test_updater.c -o /tmp/mabipro-updater
+  /tmp/mabipro-updater ../MabiProCooking_v1.3.exe "$(sha256sum ../MabiProCooking_v1.3.exe | cut -d' ' -f1)"
 
-Update APP_VERSION in update_model.h before building a new release.
+The last command tests replacement from the previous version. The PE harness calls compiled machine code with mocked Win32 APIs; it is not a Windows desktop or live server test.
+Update APP_VERSION in update_model.h and the release asset name for a future build.

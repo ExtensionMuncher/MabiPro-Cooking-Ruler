@@ -2,7 +2,7 @@
 #define UPDATE_MODEL_H
 #include <stdint.h>
 #ifndef APP_VERSION
-#define APP_VERSION "1.2"
+#define APP_VERSION "1.3"
 #endif
 static const char update_version_marker[] __attribute__((used))="MABIPROCOOKING_VERSION=v" APP_VERSION;
 #define REPO "ExtensionMuncher/MabiPro-Cooking-Ruler"

@@ -11,6 +11,16 @@ typedef LRESULT (*WNDPROC)(HWND,UINT,WPARAM,LPARAM);
 typedef struct {UINT style;WNDPROC lpfnWndProc;int cbClsExtra,cbWndExtra;HINSTANCE hInstance;HICON hIcon;HCURSOR hCursor;HBRUSH hbrBackground;const char *lpszMenuName,*lpszClassName;} WNDCLASSA;
 #define API(ret,n,args) extern ret (*__imp_##n) args __attribute__((visibility("hidden")))
 API(HINSTANCE,GetModuleHandleA,(const char*));
+API(LONG,RegGetValueA,(HANDLE,const char*,const char*,DWORD,DWORD*,void*,DWORD*));
+API(LONG,RegCreateKeyExA,(HANDLE,const char*,DWORD,char*,DWORD,DWORD,void*,HANDLE*,DWORD*));
+API(LONG,RegSetValueExA,(HANDLE,const char*,DWORD,DWORD,const unsigned char*,DWORD));
+API(LONG,RegCloseKey,(HANDLE));
+
+API(HINSTANCE,LoadLibraryExA,(const char*,HANDLE,DWORD));
+API(HWND,CreateWindowExW,(DWORD,const uint16_t*,const uint16_t*,DWORD,int,int,int,int,HWND,HMENU,HINSTANCE,void*));
+API(HDC,GetDC,(HWND));
+API(int,ReleaseDC,(HWND,HDC));
+API(int,GetDeviceCaps,(HDC,int));
 API(void,ExitProcess,(UINT));
 API(BOOL,SetProcessDPIAware,(void));
 API(uint16_t,RegisterClassA,(const WNDCLASSA*));
@@ -73,6 +83,17 @@ API(COLORREF,SetBkColor,(HDC,COLORREF));
 #define WS_HSCROLL 0x00100000u
 #define CBS_DROPDOWNLIST 3
 #define CB_ADDSTRING 0x143
+#define CB_RESETCONTENT 0x14b
+#define EM_SETSEL 0xb1
+#define EM_SCROLLCARET 0xb7
+#define EM_SETREADONLY 0xcf
+#define EM_SETBKGNDCOLOR (0x400+67)
+#define EM_STREAMIN (0x400+73)
+#define EM_SETZOOM (0x400+225)
+#define SF_RTF 2
+/* Richedit.h uses 4-byte structure packing, including on x64. */
+typedef struct __attribute__((packed,aligned(4))) {uintptr_t cookie;DWORD error;DWORD (*callback)(uintptr_t,unsigned char*,LONG,LONG*);} EDITSTREAM;
+API(BOOL,RedrawWindow,(HWND,const RECT*,HANDLE,UINT));
 #define CB_GETCURSEL 0x147
 #define CB_SETCURSEL 0x14e
 #define CBN_SELCHANGE 1
@@ -100,6 +121,10 @@ API(BOOL,KillTimer,(HWND,uintptr_t));
 #define ES_READONLY 0x800
 #define WS_TABSTOP 0x00010000u
 #define WS_OVERLAPPED_SIMPLE 0x00ca0000u
+#define WS_OVERLAPPED_RESIZE 0x00ce0000u
+#define WM_SIZE 5
+#define WM_GETMINMAXINFO 36
+typedef struct {POINT ptReserved,ptMaxSize,ptMaxPosition,ptMinTrackSize,ptMaxTrackSize;} MINMAXINFO;
 #define WS_EX_TOPMOST 8u
 #define WS_EX_TOOLWINDOW 0x80u
 #define WS_EX_LAYERED 0x80000u

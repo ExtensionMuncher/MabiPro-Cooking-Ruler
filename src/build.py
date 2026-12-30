@@ -6,11 +6,12 @@ SRC=pathlib.Path(__file__).resolve().parent
 OUT=pathlib.Path(sys.argv[1]).resolve() if len(sys.argv)>1 else SRC.parent/'MabiProCooking.exe'
 def run(*args):subprocess.run(args,check=True)
 libs={
- 'KERNEL32.dll':'ExitProcess GetModuleHandleA CreateThread CloseHandle GetModuleFileNameW GetCommandLineW LocalFree GetCurrentProcessId GetLastError CreateFileW ReadFile WriteFile FlushFileBuffers DeleteFileW CopyFileW CreateProcessW OpenProcess WaitForSingleObject ReplaceFileW MoveFileExW GetFileAttributesW',
- 'USER32.dll':'AdjustWindowRectEx BeginPaint CreateWindowExA DefWindowProcA DestroyWindow DispatchMessageA DrawTextA EnableWindow EndPaint FillRect GetClientRect GetCursorPos GetMessageA GetSystemMetrics GetWindowLongPtrA GetWindowRect GetWindowTextA InvalidateRect LoadCursorA MessageBoxA PostQuitMessage PostMessageA RegisterClassA ReleaseCapture SendMessageA SetCapture SetTimer KillTimer SetLayeredWindowAttributes SetProcessDPIAware SetWindowLongPtrA SetWindowPos SetWindowTextA ShowWindow TranslateMessage UpdateWindow',
+ 'ADVAPI32.dll':'RegGetValueA RegCreateKeyExA RegSetValueExA RegCloseKey',
+ 'KERNEL32.dll':'ExitProcess LoadLibraryExA GetModuleHandleA CreateThread CloseHandle GetModuleFileNameW GetCommandLineW LocalFree GetCurrentProcessId GetLastError CreateFileW ReadFile WriteFile FlushFileBuffers DeleteFileW CopyFileW CreateProcessW OpenProcess WaitForSingleObject ReplaceFileW MoveFileExW GetFileAttributesW',
+ 'USER32.dll':'AdjustWindowRectEx BeginPaint CreateWindowExA CreateWindowExW DefWindowProcA DestroyWindow DispatchMessageA DrawTextA EnableWindow EndPaint FillRect GetClientRect GetDC ReleaseDC GetCursorPos GetMessageA GetSystemMetrics GetWindowLongPtrA GetWindowRect GetWindowTextA InvalidateRect LoadCursorA MessageBoxA PostQuitMessage PostMessageA RegisterClassA RedrawWindow ReleaseCapture SendMessageA SetCapture SetTimer KillTimer SetLayeredWindowAttributes SetProcessDPIAware SetWindowLongPtrA SetWindowPos SetWindowTextA ShowWindow TranslateMessage UpdateWindow',
  'SHELL32.dll':'CommandLineToArgvW',
  'WINHTTP.dll':'WinHttpOpen WinHttpSetTimeouts WinHttpConnect WinHttpOpenRequest WinHttpSetOption WinHttpSendRequest WinHttpReceiveResponse WinHttpQueryHeaders WinHttpReadData WinHttpCloseHandle',
- 'GDI32.dll':'CreateFontA CreateSolidBrush DeleteObject GetStockObject GetTextExtentPoint32A SelectObject SetBkMode SetBkColor SetTextColor',
+ 'GDI32.dll':'CreateFontA CreateSolidBrush DeleteObject GetStockObject GetDeviceCaps GetTextExtentPoint32A SelectObject SetBkMode SetBkColor SetTextColor',
 }
 run(sys.executable,str(SRC/"generate_recipes.py"))
 with tempfile.TemporaryDirectory() as d:
